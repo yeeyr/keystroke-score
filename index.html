@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>자모곡 · 쓰면 노래가 되는 메모장</title>
+<meta name="claude:search" content="글을 쓰면 한 글자마다 소리가 나고, 다 쓴 글이 처음부터 한 곡으로 연주되는 메모장. 한글 모음은 음 높이, 자음은 악기, 받침은 화음이나 끊김이 되고, 치는 박자가 그대로 리듬이 됨. 줄 친 종이 같은 편집기 아래에 피아노 롤 악보가 그려지고, 주소 공유와 WAV, MIDI 저장이 있음. 타자 음악, 텍스트 소니피케이션, 글로 작곡하기.">
+<meta name="description" content="글자마다 소리가 나고, 다 쓴 글은 한 곡으로 남는 메모장">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>자모곡</h1>
+    <p>글자마다 소리가 나고, 다 쓴 글은 한 곡으로 남는 메모장</p>
+  </div>
+  <div class="vol">
+    <label><input type="checkbox" id="live" checked> 칠 때 소리</label>
+    <label class="slider">음량 <input type="range" id="volume" min="0" max="1.4" step="0.05" value="1"></label>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden>
+  <span>누가 보낸 곡이야. 글과 타자 박자가 그대로 들어 있음.</span>
+  <button id="bannerPlay" class="btn primary">▶ 들어 보기</button>
+  <button id="bannerClose" class="btn ghost" aria-label="닫기">✕</button>
+</div>
+
+<main class="layout">
+  <section class="desk">
+    <div class="bar">
+      <button id="play" class="btn primary play" title="Ctrl+Enter">▶ 처음부터 듣기</button>
+      <label class="field">조
+        <select id="mode"></select>
+      </label>
+      <label class="field">박자
+        <select id="timing">
+          <option value="raw">친 그대로</option>
+          <option value="grid">박자 맞춤</option>
+        </select>
+      </label>
+      <label class="field" id="speedField">빠르기
+        <select id="speed">
+          <option value="0.5">0.5배</option>
+          <option value="0.75">0.75배</option>
+          <option value="1" selected>1배</option>
+          <option value="1.25">1.25배</option>
+          <option value="1.5">1.5배</option>
+          <option value="2">2배</option>
+        </select>
+      </label>
+      <label class="field" id="bpmField" hidden>BPM
+        <input type="number" id="bpm" min="40" max="240" step="1" value="96">
+      </label>
+      <label class="field check"><input type="checkbox" id="hats" checked> 띄어쓰기 하이햇</label>
+    </div>
+
+    <div class="sheet">
+      <textarea id="ed" spellcheck="false" autocomplete="off" placeholder="여기에 써 봐.&#10;한 글자 칠 때마다 소리가 나고, 치는 박자가 그대로 리듬이 됨.&#10;&#10;다 쓰고 나서 ▶를 누르면 처음부터 한 곡으로 들림."></textarea>
+      <div id="reader" class="reader" hidden></div>
+    </div>
+
+    <div class="rollbox">
+      <div class="rollhead">
+        <span class="label">악보</span>
+        <span id="stats" class="stats"></span>
+        <span class="zoom">
+          <button class="btn ghost small" id="zoomOut" aria-label="줄이기">－</button>
+          <button class="btn ghost small" id="zoomIn" aria-label="늘리기">＋</button>
+        </span>
+      </div>
+      <div id="rollWrap" class="rollwrap">
+        <canvas id="roll"></canvas>
+        <div id="rollSpace" class="rollspace"></div>
+      </div>
+      <div id="legend" class="legend"></div>
+    </div>
+
+    <div class="actions">
+      <button id="share" class="btn">주소로 공유</button>
+      <button id="wav" class="btn">WAV로 저장</button>
+      <button id="midi" class="btn">MIDI로 저장</button>
+      <button id="keep" class="btn">보관함에 넣기</button>
+      <button id="fresh" class="btn ghost">새 글</button>
+      <label class="field">예시
+        <select id="examples"><option value="">골라 보기</option></select>
+      </label>
+    </div>
+  </section>
+
+  <aside class="side">
+    <details id="rules" open>
+      <summary>소리 규칙</summary>
+      <div class="rulebody">
+        <p class="lead">한 음절 = 한 음. 누르면 들림.</p>
+        <h3>모음 → 음 높이</h3>
+        <p class="note">혀가 앞으로 나오는 모음(ㅣ ㅔ ㅐ)은 높게, 뒤로 가는 모음(ㅜ ㅗ)은 낮게. ㅏ가 으뜸음, ㅣ는 그 한 옥타브 위.</p>
+        <div id="vowelKeys" class="keys"></div>
+        <p class="note">ㅑ ㅕ 같은 y 모음은 한 칸 위에서 미끄러져 내려오고, ㅘ ㅢ 같은 겹모음은 앞 모음에서 뒤 모음으로 미끄러짐. ㅐ와 ㅔ, ㅙ와 ㅚ는 요즘 발음이 같아서 같은 음.</p>
+
+        <h3>첫소리 자음 → 악기</h3>
+        <p class="note">소리 나는 자리가 악기를 정하고, 소리 내는 방법이 세기와 질감을 정함.</p>
+        <table class="ctable">
+          <thead><tr><th>자리 / 악기</th><th>예사</th><th>거센</th><th>된</th><th>그 밖</th></tr></thead>
+          <tbody id="consRows"></tbody>
+        </table>
+        <ul class="manners">
+          <li><b>예사소리</b> 보통 세기</li>
+          <li><b>거센소리</b> 첫머리에 바람 소리, 더 밝게</li>
+          <li><b>된소리</b> 세고 짧게 끊음</li>
+          <li><b>ㄴ ㅁ</b> 천천히 부드럽게, <b>ㄹ</b> 살짝 떨림, <b>ㅅ ㅆ</b> 쉬익 소리가 섞임</li>
+        </ul>
+
+        <h3>받침 → 꼬리</h3>
+        <p class="note">받침은 일곱 대표음으로 소리 남. ㄳ ㄺ ㅋ은 ㄱ처럼, ㅅ ㅈ ㅊ ㅌ ㅎ은 ㄷ처럼.</p>
+        <div id="finalKeys" class="chips"></div>
+
+        <h3>문장부호와 그 밖</h3>
+        <div id="punctKeys" class="chips"></div>
+        <ul class="manners">
+          <li><b>화음</b> 여덟 음마다, 쉼표마다, 줄이 바뀔 때마다 다음 화음으로. 마침표에서 으뜸 화음으로 돌아옴</li>
+          <li><b>?</b> 끝나지 않은 화음으로 멈췄다가 다음 글자에서 풀림</li>
+          <li><b>빈 줄</b> 문단이 바뀌면 조가 4도 위로</li>
+          <li><b>영어</b> 모음은 음, 자음은 짧은 장식음. 대문자는 세게</li>
+        </ul>
+      </div>
+    </details>
+
+    <details id="shelfBox" open>
+      <summary>보관함 <span id="shelfCount" class="count"></span></summary>
+      <p class="note">이 브라우저에만 저장됨. 다른 기기로 옮기려면 주소로 공유.</p>
+      <ul id="shelf" class="shelf"></ul>
+    </details>
+
+    <details>
+      <summary>단축키</summary>
+      <ul class="manners">
+        <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 처음부터 듣기 / 멈춤</li>
+        <li><kbd>Esc</kbd> 멈춤</li>
+        <li>악보나 글자를 누르면 거기서부터 들림</li>
+      </ul>
+    </details>
+  </aside>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="assets/hangul.js"></script>
+<script src="assets/score.js"></script>
+<script src="assets/synth.js"></script>
+<script src="assets/share.js"></script>
+<script src="assets/export.js"></script>
+<script src="assets/roll.js"></script>
+<script src="assets/editor.js"></script>
+<script src="assets/examples.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
