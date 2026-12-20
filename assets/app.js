@@ -112,6 +112,9 @@
 
   var tracker = new JM.Tracker(ed, function (ch) {
     focusCi = ch.at + Math.max(0, ch.inserted.length - 1);
+    /* 받은 곡이나 공유한 곡을 고치기 시작하면 주소의 옛 곡은 지움 (새로고침 때 옛 곡이 되살아나지 않게) */
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    $('banner').hidden = true;
     rebuild();
     liveSound(ch);
     saveDraft();
@@ -187,6 +190,7 @@
   $('play').onclick = toggle;
   $('bannerPlay').onclick = toggle;
   $('bannerClose').onclick = function () { $('banner').hidden = true; };
+  $('bannerWav').onclick = function () { $('wav').click(); };
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); toggle(); }
     else if (e.key === 'Escape' && player && player.playing()) stopPlay();
@@ -436,10 +440,19 @@
     JM.share.encode({ text: tracker.text, meta: tracker.meta, settings: settings }).then(function (code) {
       var url = location.origin + location.pathname + '#' + code;
       history.replaceState(null, '', '#' + code);
-      var msg = url.length > 30000 ? '주소가 아주 길어서 일부 메신저에선 잘릴 수 있음' : '주소를 복사했음. 보내면 같은 곡이 들림';
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(function () { toast(msg); }, function () { toast('주소창의 주소를 복사해서 보내면 됨'); });
-      } else toast('주소창의 주소를 복사해서 보내면 됨');
+      var long = url.length > 30000;
+      var msg = long ? '주소가 아주 길어서 일부 메신저에선 잘릴 수 있음' : '공유 링크를 복사했음. 열면 같은 곡이 들림';
+      function copyIt() {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () { toast(msg); }, function () { toast('주소창의 주소를 복사해서 보내면 됨'); });
+        } else toast('주소창의 주소를 복사해서 보내면 됨');
+      }
+      var touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
+      if (touch && navigator.share) {
+        navigator.share({ title: '자모곡 · ' + titleOf(tracker.text), url: url }).catch(function (e) {
+          if (!e || e.name !== 'AbortError') copyIt();
+        });
+      } else copyIt();
     });
   };
 
@@ -455,10 +468,10 @@
     var btn = this; btn.disabled = true; btn.textContent = '만드는 중…';
     JM.exporter.renderBuffer(score).then(function (buf) {
       JM.exporter.download(JM.exporter.wavBytes(buf), fileBase() + '.wav', 'audio/wav');
-      toast('WAV 저장함');
+      toast('WAV 파일을 내려받았음');
     }).catch(function (e) {
       toast('WAV를 못 만들었음: ' + (e && e.message || e));
-    }).then(function () { btn.disabled = false; btn.textContent = 'WAV로 저장'; });
+    }).then(function () { btn.disabled = false; btn.textContent = '소리 파일(WAV) 받기'; });
   };
   $('midi').onclick = function () {
     if (!tracker.text.length) { toast('먼저 뭐라도 써 봐'); return; }
